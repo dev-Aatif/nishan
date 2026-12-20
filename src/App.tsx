@@ -180,6 +180,7 @@ export function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const scanRunIdRef = useRef(0);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -208,6 +209,10 @@ export function App() {
       name: string,
       report: MetadataReport
     ) => {
+      scanRunIdRef.current += 1;
+      setIsScanning(false);
+      setScanProgress(0);
+      setHoverHandle(null);
       setImage(loaded);
       setSourceBuffer(buffer);
       setSourceMime(mime);
@@ -315,10 +320,17 @@ export function App() {
 
   const handleScanSecrets = useCallback(async () => {
     if (!image || isScanning) return;
+    const runId = ++scanRunIdRef.current;
     setIsScanning(true);
     setScanProgress(8);
     try {
-      const hits = await scanImageForSecrets(image, setScanProgress);
+      const hits = await scanImageForSecrets(image, (pct) => {
+        if (scanRunIdRef.current === runId) {
+          setScanProgress(pct);
+        }
+      });
+      if (scanRunIdRef.current !== runId) return;
+
       setDetectedSecrets(hits);
       setHasScanned(true);
 
@@ -330,41 +342,44 @@ export function App() {
       const defaultAutoStyle: RedactStyle =
         activeStyle === 'stamp' || activeStyle === 'noise' ? activeStyle : 'solid';
 
-      setRedacts((prev) => {
-        const existingIds = new Set(prev.map((r) => r.id));
-        const additions: RedactAnnotation[] = [];
-        for (const hit of hits) {
-          const autoId = `auto-${hit.id}`;
-          if (!existingIds.has(autoId)) {
-            additions.push({
-              id: autoId,
-              x: hit.x,
-              y: hit.y,
-              width: hit.width,
-              height: hit.height,
-              style: defaultAutoStyle,
-              strength: 'medium',
-              source: 'auto',
-              secretCategory: hit.category,
-              secretLabel: hit.categoryLabel,
-              maskedPreview: hit.maskedText,
-            });
-          }
+      const existingIds = new Set(redacts.map((r) => r.id));
+      const additions: RedactAnnotation[] = [];
+      for (const hit of hits) {
+        const autoId = `auto-${hit.id}`;
+        if (!existingIds.has(autoId)) {
+          additions.push({
+            id: autoId,
+            x: hit.x,
+            y: hit.y,
+            width: hit.width,
+            height: hit.height,
+            style: defaultAutoStyle,
+            strength: 'medium',
+            source: 'auto',
+            secretCategory: hit.category,
+            secretLabel: hit.categoryLabel,
+            maskedPreview: hit.maskedText,
+          });
         }
-        if (additions.length > 0) {
-          pushHistory(prev);
-        }
-        return [...prev, ...additions];
-      });
+      }
+
+      if (additions.length > 0) {
+        pushHistory(redacts);
+        setRedacts([...redacts, ...additions]);
+      }
 
       setReceipt(null);
       showToast(`Detected & redacted ${hits.length} secret${hits.length === 1 ? '' : 's'} locally`);
     } catch {
-      showToast('Local OCR scanner failed on this image');
+      if (scanRunIdRef.current === runId) {
+        showToast('Local OCR scanner failed on this image');
+      }
     } finally {
-      setIsScanning(false);
+      if (scanRunIdRef.current === runId) {
+        setIsScanning(false);
+      }
     }
-  }, [image, isScanning, activeStyle, pushHistory, showToast]);
+  }, [image, isScanning, activeStyle, redacts, pushHistory, showToast]);
 
   const toggleDetectedSecret = (secret: DetectedSecret) => {
     const autoId = `auto-${secret.id}`;
@@ -406,15 +421,13 @@ export function App() {
   };
 
   const handleUndo = useCallback(() => {
-    setHistory((prev) => {
-      if (prev.length === 0) return prev;
-      const last = prev[prev.length - 1];
-      setRedacts(last);
-      setSelectedId(null);
-      setReceipt(null);
-      return prev.slice(0, -1);
-    });
-  }, []);
+    if (history.length === 0) return;
+    const last = history[history.length - 1];
+    setHistory(history.slice(0, -1));
+    setRedacts(last);
+    setSelectedId(null);
+    setReceipt(null);
+  }, [history]);
 
   const handleDeleteSelected = useCallback(() => {
     if (!selectedId) return;
@@ -916,6 +929,10 @@ export function App() {
             type="button"
             className="nishan-btn nishan-btn-ghost"
             onClick={() => {
+              scanRunIdRef.current += 1;
+              setIsScanning(false);
+              setScanProgress(0);
+              setHoverHandle(null);
               setImage(null);
               setSourceBuffer(null);
               setMetadataReport(null);

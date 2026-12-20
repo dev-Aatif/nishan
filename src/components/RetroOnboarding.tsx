@@ -16,7 +16,7 @@ const TRACKS: TrackSpec[] = [
     code: 'TRK 01',
     title: 'Insert Tape',
     headline: 'Load any screenshot straight from memory',
-    body: 'Press Cmd or Ctrl + V anywhere, drop a PNG or JPEG onto the deck, or load the built-in Incident Trace sample. Everything runs offline inside your browser.',
+    body: 'Press Cmd or Ctrl + V anywhere, drop a PNG or JPEG onto the deck, or load the built-in receipt or real photo samples. Everything runs offline inside your browser.',
     badge: 'Input: Clipboard or drop',
   },
   {
